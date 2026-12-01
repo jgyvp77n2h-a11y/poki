@@ -321,6 +321,12 @@ public struct RelayResponse: Sendable, Equatable {
     public var status: Int
     public var headers: [String: String]
     public var body: String
+    public init(id: String, status: Int, headers: [String: String], body: String) {
+        self.id = id
+        self.status = status
+        self.headers = headers
+        self.body = body
+    }
 }
 
 /// Poki on the phone: the MCP server behind the relay.

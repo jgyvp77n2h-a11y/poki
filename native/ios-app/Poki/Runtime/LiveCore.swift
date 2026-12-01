@@ -57,6 +57,7 @@ final class LiveCore: CoreSession {
 
     func start(relay: RelayAddress) { core.start(relay: relay) }
     func stop() { core.stop(); continuation.yield(.relay(.off)) }
+    func handle(_ request: RelayRequest) async -> RelayResponse { await core.handle(request) }
     func resolveApproval(id: String, approved: Bool) { core.resolveApproval(id: id, approved: approved) }
     /// The person finished a handed-off screen (Done on the Live Activity): PokiCore lets inputs through again.
     func handoffDone(id: String) { core.handoffDone(id: id) }

@@ -1165,6 +1165,44 @@ struct AgentsAndRelayView: View {
             }
 
             Section {
+                Toggle(isOn: Binding(get: { model.localMCPEnabled }, set: { model.setLocalMCPEnabled($0) })) {
+                    SettingsLabel {
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text("Local MCP")
+                            Text(model.localMCPRunning
+                                 ? AppLocalization.text(LocalizedStringResource("Listening on the tailnet"))
+                                 : (model.localMCPError ?? AppLocalization.text(LocalizedStringResource("Off, no relay needed")))
+                            )
+                            .font(.footnote.weight(.regular)).foregroundStyle(Color(.secondaryLabel))
+                        }
+                    } icon: {
+                        Image(systemName: "wifi.router")
+                    }
+                }
+                .disabled(!model.sessionOn)
+
+                if model.localMCPEnabled {
+                    LabeledContent("Address") {
+                        Text(model.localMCPAddress ?? AppLocalization.text(LocalizedStringResource("No tailnet address")))
+                            .font(.footnote.monospaced())
+                            .textSelection(.enabled)
+                            .foregroundStyle(model.localMCPAddress == nil ? Color.orange : Color.secondary)
+                    }
+                    LabeledContent("Token") {
+                        Text(verbatim: model.localMCPToken ?? "—")
+                            .font(.footnote.monospaced())
+                            .textSelection(.enabled)
+                            .foregroundStyle(Color.secondary)
+                    }
+                    Button("New Token", role: .destructive) { model.regenerateLocalMCPToken() }
+                }
+            } header: {
+                SettingsHeader("Local MCP (Tailscale)")
+            } footer: {
+                Text("An MCP address for this iPhone on your own tailnet, with no relay: add it as an HTTP MCP server with the token as a Bearer header. Port 47830. Only devices on your tailnet can connect; the token is a connector secret and can be revoked here or in Agents. The phone must stay on, as with the relay.")
+            }
+
+            Section {
                 ForEach(model.identity.secrets) { secret in
                     let last = SessionStore.shared.sessions(for: secret, among: model.identity.secrets).first
                     NavigationLink(value: SettingsRoute.connector(secret)) {

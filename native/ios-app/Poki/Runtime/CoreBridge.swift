@@ -39,6 +39,9 @@ enum RelayStatus: Sendable, Equatable {
 protocol CoreSession: AnyObject {
     func start(relay: RelayAddress)
     func stop()
+    /// One MCP request, answered by the same server the relay forwards to (Local MCP carries HTTP
+    /// to it without a relay).
+    func handle(_ request: RelayRequest) async -> RelayResponse
     var events: AsyncStream<ShellEvent> { get }
     func resolveApproval(id: String, approved: Bool)
 }

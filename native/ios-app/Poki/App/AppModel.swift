@@ -21,6 +21,17 @@ final class AppModel {
     /// The relay Poki connects to: the address, while the relay is on.
     var activeRelay: RelayAddress? { relayEnabled ? relayAddress : nil }
 
+    /// The owner's own MCP endpoint on the tailnet (Local MCP). It needs no relay: the app answers
+    /// the same MCP server the relay forwards to. Its token is a connector secret, so it can be
+    /// revoked from the same list, and the listener takes connections from the tailnet only.
+    private(set) var localMCPEnabled: Bool
+    private(set) var localMCPRunning = false
+    private(set) var localMCPError: String?
+    private(set) var localMCPPort: UInt16
+    private var localMCPListener: LocalMCPServer?
+    private static let localMCPPortKey = "localMCP.port"
+    private static let localMCPSecretKey = "localMCP.secret"
+
     func setRelayEnabled(_ on: Bool) {
         guard on != relayEnabled, relayAddress != nil || !on else { return }
         relayEnabled = on
@@ -368,6 +379,9 @@ final class AppModel {
         self.identity = RelayIdentity(storage: resolvedStorage)
         self.relayAddress = RelayAddress.saved(in: resolvedStorage)
         self.relayEnabled = resolvedStorage.defaults.object(forKey: "relayEnabled") as? Bool ?? true
+        self.localMCPEnabled = resolvedStorage.defaults.bool(forKey: "localMCP.enabled")
+        let savedLocalPort = resolvedStorage.defaults.integer(forKey: Self.localMCPPortKey)
+        self.localMCPPort = (1024...65535).contains(savedLocalPort) ? UInt16(savedLocalPort) : LocalMCPServer.defaultPort
         self.classifierLevel = ApprovalClassifier.Level.saved(in: resolvedStorage)
         self.askPokiTool = resolvedStorage.defaults.bool(forKey: AskPoki.onKey)
         self.idleStopSeconds = resolvedStorage.defaults.object(forKey: Self.idleStopDefaultsName) as? Int ?? 60
@@ -1261,6 +1275,7 @@ final class AppModel {
             launchRunner()
         }
         if let relay { core.start(relay: relay) }
+        startLocalMCP()
         idleTimer = Timer.scheduledTimer(withTimeInterval: 10, repeats: true) { [weak self] _ in Task { @MainActor in self?.checkIdle() } }
         openWhileInFront("turned on with Poki in front")
     }
@@ -1346,6 +1361,7 @@ final class AppModel {
         launcher.stop()
         await activity.end(dismissalPolicy: .immediate)?.value
         AttentionNotice.clear()
+        stopLocalMCP()
         log.add("signing", "update runtime stopped")
     }
 
@@ -1366,6 +1382,7 @@ final class AppModel {
         // The session closes and Poki stays: the next turn-on opens a new one in this same launch.
         if automationPath == .inProcess { closeInProcess("turned off") }
         for approval in approvals { ApprovalNotice.clear(approval.id) }
+        stopLocalMCP()
         core.stop()
         launcher.stop()
         if setup.loopback == .builtIn { tunnel.disconnect() }
@@ -2996,6 +3013,95 @@ final class AppModel {
     private func accessChanged() {
         host.update(key: identity.signingKey, hashes: identity.accessHashes)
         core.accessChanged()
+    }
+
+    // MARK: Local MCP (Tailscale)
+
+    /// The token the owner's own MCP clients send; a connector secret, so revoking it in Agents ends
+    /// their access at once and no second secret store exists.
+    var localMCPToken: String? { localMCPSecret()?.secret }
+
+    /// `http://<tailnet address>:<port>/mcp`, the address an HTTP MCP client on the tailnet uses.
+    /// nil when Tailscale is off, or this phone has no tailnet address yet.
+    var localMCPAddress: String? {
+        guard let host = LocalMCPServer.tailnetAddresses().first else { return nil }
+        return "http://\(host):\(localMCPPort)/mcp"
+    }
+
+    var localMCPHasAddress: Bool { !LocalMCPServer.tailnetAddresses().isEmpty }
+
+    /// Like the relay's switch: only while Poki is on (its runner and background keeper are running).
+    func setLocalMCPEnabled(_ on: Bool) {
+        guard on != localMCPEnabled else { return }
+        guard !on || sessionOn else { return }
+        localMCPEnabled = on
+        storage.defaults.set(on, forKey: "localMCP.enabled")
+        log.add("local-mcp", on ? "turned on" : "turned off")
+        if on { startLocalMCP() } else { stopLocalMCP() }
+    }
+
+    func setLocalMCPPort(_ text: String) {
+        guard let port = UInt16(text.trimmingCharacters(in: .whitespaces)), (1024...65535).contains(Int(port)) else { return }
+        guard port != localMCPPort else { return }
+        localMCPPort = port
+        storage.defaults.set(Int(port), forKey: Self.localMCPPortKey)
+        if localMCPEnabled { startLocalMCP() }
+    }
+
+    /// A new token at once: the old one stops working for anything already connected.
+    func regenerateLocalMCPToken() {
+        if let secret = localMCPSecret() { identity.revoke(secret) }
+        storage.defaults.removeObject(forKey: Self.localMCPSecretKey)
+        _ = localMCPSecret()
+        accessChanged()
+        if localMCPEnabled { startLocalMCP() }
+    }
+
+    private func localMCPSecret() -> ConnectorSecret? {
+        if let saved = storage.defaults.string(forKey: Self.localMCPSecretKey),
+           let secret = identity.secrets.first(where: { $0.secret == saved }) {
+            return secret
+        }
+        let secret = identity.addSecret(name: "Local MCP")
+        storage.defaults.set(secret.secret, forKey: Self.localMCPSecretKey)
+        accessChanged()
+        return secret
+    }
+
+    private func startLocalMCP() {
+        stopLocalMCP()
+        guard localMCPEnabled, sessionOn, let secret = localMCPSecret() else { return }
+        let core = self.core
+        let hash = secret.hash
+        let server = LocalMCPServer(port: localMCPPort, token: secret.secret) { request in
+            var request = request
+            request.headers[PokiCore.connectorHeader] = hash
+            return await core.handle(request)
+        }
+        server.onState = { [weak self] running, error in
+            Task { @MainActor in
+                self?.localMCPRunning = running
+                self?.localMCPError = error
+            }
+        }
+        do {
+            try server.start()
+            localMCPListener = server
+            localMCPRunning = true
+            localMCPError = nil
+            log.add("local-mcp", "listening on port \(localMCPPort)")
+        } catch {
+            localMCPListener = nil
+            localMCPRunning = false
+            localMCPError = error.localizedDescription
+            log.add("local-mcp", "did not start: \(error.localizedDescription)")
+        }
+    }
+
+    private func stopLocalMCP() {
+        localMCPListener?.stop()
+        localMCPListener = nil
+        localMCPRunning = false
     }
 }
 
