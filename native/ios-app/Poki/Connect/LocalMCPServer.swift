@@ -41,7 +41,7 @@ final class LocalMCPServer: @unchecked Sendable {
         guard let nwPort = NWEndpoint.Port(rawValue: port) else {
             throw Failure(message: "Port \(port) is not one iOS takes.")
         }
-        let parameters = NWParameters.tcp
+        let parameters = NWParameters(tls: nil, tcp: NWProtocolTCP.Options())
         parameters.allowLocalEndpointReuse = true
         let listener = try NWListener(using: parameters, on: nwPort)
         listener.stateUpdateHandler = { [weak self] state in
@@ -137,7 +137,7 @@ final class LocalMCPServer: @unchecked Sendable {
     private func authorized(_ header: String) -> Bool {
         let prefix = "bearer "
         guard header.lowercased().hasPrefix(prefix) else { return false }
-        let given = header.dropFirst(prefix.count).trimmingCharacters(in: .whitespaces)
+        let given = String(header.dropFirst(prefix.count)).trimmingCharacters(in: .whitespaces)
         return Self.constantTimeEquals(given, token)
     }
 
@@ -179,8 +179,8 @@ final class LocalMCPServer: @unchecked Sendable {
         var headers: [String: String] = [:]
         for line in lines {
             guard let colon = line.firstIndex(of: ":") else { continue }
-            let key = line[..<colon].trimmingCharacters(in: .whitespaces).lowercased()
-            let value = line[line.index(after: colon)...].trimmingCharacters(in: .whitespaces)
+            let key = String(line[..<colon]).trimmingCharacters(in: .whitespaces).lowercased()
+            let value = String(line[line.index(after: colon)...]).trimmingCharacters(in: .whitespaces)
             headers[key] = value
         }
         let path = target.split(separator: "?").first.map(String.init) ?? target
