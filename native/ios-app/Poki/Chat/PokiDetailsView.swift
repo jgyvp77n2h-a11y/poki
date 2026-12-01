@@ -1169,7 +1169,7 @@ struct AgentsAndRelayView: View {
                     SettingsLabel {
                         VStack(alignment: .leading, spacing: 2) {
                             Text("Local MCP")
-                            Text(model.localMCPRunning
+                            Text(verbatim: model.localMCPRunning
                                  ? AppLocalization.text(LocalizedStringResource("Listening on the tailnet"))
                                  : (model.localMCPError ?? AppLocalization.text(LocalizedStringResource("Off, no relay needed")))
                             )
@@ -1183,7 +1183,7 @@ struct AgentsAndRelayView: View {
 
                 if model.localMCPEnabled {
                     LabeledContent("Address") {
-                        Text(model.localMCPAddress ?? AppLocalization.text(LocalizedStringResource("No tailnet address")))
+                        Text(verbatim: model.localMCPAddress ?? AppLocalization.text(LocalizedStringResource("No tailnet address")))
                             .font(.footnote.monospaced())
                             .textSelection(.enabled)
                             .foregroundStyle(model.localMCPAddress == nil ? Color.orange : Color.secondary)
