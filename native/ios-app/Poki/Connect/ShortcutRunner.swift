@@ -212,6 +212,18 @@ final class ShortcutRunner: ObservableObject {
         return outcome
     }
 
+    /// The Shortcuts app's answer, taken off the main actor. `open(link:)` in the app is not
+    /// main-actor isolated, and naming `shared` from there made the release build's type-check of
+    /// the app's `body` give up; this only reads the URL and hops back for the waiting run.
+    /// True when `url` was this app's shortcut-result callback.
+    @discardableResult
+    nonisolated static func handleLink(_ url: URL) -> Bool {
+        guard url.scheme?.lowercased() == "poki",
+              url.host()?.lowercased() == "shortcut-result" else { return false }
+        Task { @MainActor in shared.handle(url) }
+        return true
+    }
+
     /// The Shortcuts app's answer. True when `url` was one, whether or not a run still waits for it.
     @discardableResult
     func handle(_ url: URL) -> Bool {

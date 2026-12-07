@@ -318,7 +318,10 @@ struct RootView: View {
         .modifier(AutomationNotices())
     }
 
-    var body: some View {
+    /// The screen and the covers the app shows over it. One expression, split from `body`'s other
+    /// modifiers: the whole chain together was more than the compiler would type-check in the
+    /// release build ("unable to type-check this expression in reasonable time").
+    private var shell: some View {
         Group {
             if let message = model.signer.installMessage {
                 UpdateFinishView(message: message, needsReopen: model.signer.needsReopen)
@@ -387,6 +390,10 @@ struct RootView: View {
             let windowWidth = width + geometry.safeAreaInsets.leading + geometry.safeAreaInsets.trailing
             return min(Self.regularSidebarWidth, max(Self.minimumDuoSidebarWidth, windowWidth / 3))
         } action: { sidebarWidth = $0 }
+    }
+
+    var body: some View {
+        shell
         .fullScreenCover(isPresented: $welcoming) {
             FirstRunGuide(link: $welcomeLink, done: { welcoming = false })
                 .logStartupAppearance(.welcome)
@@ -480,7 +487,7 @@ struct RootView: View {
 
     private func open(link url: URL) {
         // A shortcut the agent ran hands its text back here before anything else looks at the link.
-        if ShortcutRunner.shared.handle(url) { return }
+        if ShortcutRunner.handleLink(url) { return }
         AppLog.shared.add("app", "opened by link poki://\(url.host() ?? "")")
         // Pairing is not interrupted: it stays on the pairing step, where the PIN is.
         guard !model.pairingUnderWay else { return }
