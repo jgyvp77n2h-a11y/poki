@@ -479,6 +479,8 @@ struct RootView: View {
     }
 
     private func open(link url: URL) {
+        // A shortcut the agent ran hands its text back here before anything else looks at the link.
+        if ShortcutRunner.shared.handle(url) { return }
         AppLog.shared.add("app", "opened by link poki://\(url.host() ?? "")")
         // Pairing is not interrupted: it stays on the pairing step, where the PIN is.
         guard !model.pairingUnderWay else { return }

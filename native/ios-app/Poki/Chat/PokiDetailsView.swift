@@ -1203,6 +1203,23 @@ struct AgentsAndRelayView: View {
             }
 
             Section {
+                NavigationLink {
+                    ShortcutAllowlistView()
+                } label: {
+                    LabeledContent {
+                        Text(verbatim: "\(ShortcutRunner.shared.allowed.count)")
+                            .foregroundStyle(Color.secondary)
+                    } label: {
+                        SettingsLabel("Shortcuts", systemImage: "square.2.layers.3d")
+                    }
+                }
+            } header: {
+                SettingsHeader("Shortcuts")
+            } footer: {
+                Text("Agents can run only the shortcuts listed here, by exact name. iOS opens Shortcuts for the run and comes back to Poki with the text it returns. The phone must be unlocked and Poki in front.")
+            }
+
+            Section {
                 ForEach(model.identity.secrets) { secret in
                     let last = SessionStore.shared.sessions(for: secret, among: model.identity.secrets).first
                     NavigationLink(value: SettingsRoute.connector(secret)) {
