@@ -1096,6 +1096,8 @@ final class Computer: @unchecked Sendable {
         let originalActionCount = actions.count
         var actions = actions
         var bound: String?
+        /// The app this call's own bring-to-front launch opened, when Poki added one.
+        var brought: (name: String, bundle: String)?
         if config.appNames() {
             do {
                 actions = try actions.map(resolvingLaunchNames)
@@ -1113,7 +1115,10 @@ final class Computer: @unchecked Sendable {
                         return ToolResult(text: unknownApp(given).message, jpeg: nil, isError: true)
                     }
                     sessionApp = (bundle, given, session)
-                    if actions.first?["launch"] == nil, actions.count < 20, await !isInFront(bundle) { actions.insert(["launch": .string(bundle)], at: 0) }
+                    if actions.first?["launch"] == nil, actions.count < 20, await !isInFront(bundle) {
+                        actions.insert(["launch": .string(bundle)], at: 0)
+                        brought = (given, bundle)
+                    }
                 } else {
                     return ToolResult(text: "do: app takes the app's name or bundle id, or false to let go of the session's app; nothing was sent", jpeg: nil, isError: true)
                 }
@@ -1132,6 +1137,19 @@ final class Computer: @unchecked Sendable {
             }
         } else {
             actionSucceeded = onActionSucceeded
+        }
+        // Poki's own bring-to-front is not a step the model chose: the taps after it were chosen from
+        // another app's screen, where their numbers and labels mean nothing. They are not sent; the app
+        // comes to the front and its screen is read, for the model to choose from. Asking the owner for
+        // this serves nothing — a folder tap in Shortcuts held the app for the whole approval wait and
+        // then went unsent, with Never Ask set, which asks for no step of its own.
+        if let brought, originalActionCount > 0, actions.count == originalActionCount + 1 {
+            var launch = restartNote(await actNow(actions: [actions[0]], full: true, finish: false, session: session, answerBy: answerBy,
+                                                  byOwnersVoice: byOwnersVoice, local: local, localTask: localTask, onActionSucceeded: nil))
+            let count = originalActionCount
+            launch.text += "\nnot_sent: the \(count) action\(count == 1 ? "" : "s") came after a launch Poki added to bring the app forward, so they were chosen on another app's screen and none went. \(brought.name) is in front now and the screen below is numbered from 1: send them again from this read."
+            if finish { sessionApp = nil }
+            return launch
         }
         var result = restartNote(await actNow(actions: actions, full: full, finish: finish, session: session, answerBy: answerBy, byOwnersVoice: byOwnersVoice, local: local, localTask: localTask, onActionSucceeded: actionSucceeded))
         if local, let read = authorizationRead, read.task == localTask, let evidence = result.screenEvidence,

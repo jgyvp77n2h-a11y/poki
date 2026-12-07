@@ -169,6 +169,29 @@ final class AppNamesTests: XCTestCase {
         XCTAssertFalse(result.text.contains("action 2"), result.text)
     }
 
+    /// `app:` brings the app forward itself: a tap sent with it was chosen on another app's screen,
+    /// so it is not sent and the app's own screen comes back numbered from 1 for the model to choose
+    /// from. Nothing is asked of the owner, with Never Ask or otherwise: it was Poki's own launch.
+    func testABringToFrontSendsNoTapAndAsksNobody() async {
+        let (core, wda) = core()
+        _ = await core.call("look", [:])
+        clockOnLaunch(wda)
+
+        let result = await core.call("do", ["actions": [["tap": 1]], "app": "Clock"])
+
+        XCTAssertFalse(result.isError, result.text)
+        XCTAssertEqual(launched(wda), ["com.apple.mobiletimer"], result.text)
+        XCTAssertTrue(wda.bodies("POST /wda/tap").isEmpty, "the tap was chosen on Settings' screen: \(result.text)")
+        XCTAssertFalse(result.text.contains("approval"), result.text)
+        XCTAssertTrue(result.text.contains("not_sent"), result.text)
+        XCTAssertTrue(result.text.contains("World Clock"), "the app's screen comes back: \(result.text)")
+
+        // The screen from that answer is what the next tap is chosen from: it goes.
+        let next = await core.call("do", ["actions": [["tap": 1]]])
+        XCTAssertEqual(wda.bodies("POST /wda/tap").count, 1, next.text)
+        XCTAssertFalse(next.text.contains("approval"), next.text)
+    }
+
     func testAnAppNobodyKnowsIsRefusedBeforeAnythingIsSent() async {
         let (core, wda) = core()
         _ = await core.call("look", [:])
