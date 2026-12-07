@@ -1096,7 +1096,7 @@ final class Computer: @unchecked Sendable {
         let originalActionCount = actions.count
         var actions = actions
         var bound: String?
-        /// The app this call's own bring-to-front launch opened, when Poki added one.
+        // The app this call's own bring-to-front launch opened, when Poki added one.
         var brought: (name: String, bundle: String)?
         if config.appNames() {
             do {
