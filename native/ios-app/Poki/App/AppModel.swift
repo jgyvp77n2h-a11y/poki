@@ -345,8 +345,9 @@ final class AppModel {
     func addShellObserver(_ observer: @escaping (ShellEvent) -> Void) { shellObservers.append(observer) }
     /// A Debug probe drives PokiCore on the simulator without a runner session (the chat's end-to-end check).
     private(set) var probeDriven = false
-    /// The app's MCP tools: ask_poki when it is on, and the owner's shortcuts, which are always there.
-    func setHostTools(_ tools: [HostTool]) { core.setHostTools(tools + ShortcutRunner.tools) }
+    /// The app's MCP tools: ask_poki when it is on, the owner's shortcuts and their Documents,
+    /// which are always there.
+    func setHostTools(_ tools: [HostTool]) { core.setHostTools(tools + ShortcutRunner.tools + FileTools.tools) }
     /// The gym probe answers approvals itself: with no session on, `handle` keeps them off the screen.
     var onProbeApproval: ((PendingApproval) -> Void)?
 
@@ -404,8 +405,9 @@ final class AppModel {
         else { SetupVault.mirrorPairingFromContainer(storage: resolvedStorage) }
         let core = LiveCore(host: host, transport: transport ?? (automationPath == .inProcess ? InProcessWDA() : URLSessionTransport()), storage: resolvedStorage)
         self.core = core
-        // The owner's shortcuts are listed from the first session, whether or not ask_poki is on.
-        core.setHostTools(ShortcutRunner.tools)
+        // The owner's shortcuts and their Documents are listed from the first session, whether or
+        // not ask_poki is on.
+        core.setHostTools(ShortcutRunner.tools + FileTools.tools)
         // Voice taps get the same rules and approval card as an agent's `do`.
         // Production instances (`storage == nil`) bind the live singleton CodexVoice bridge; isolated storage
         // instances must inject an explicit SubscriptionVoice bridge instead of falling back to `.shared`.
