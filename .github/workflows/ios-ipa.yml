@@ -23,9 +23,9 @@ concurrency:
 
 jobs:
   app:
-    # iPhone 14 hand-test build: the standard macOS 26 runner is sufficient and picks up faster.
-    # The Duo-specific prealpha flow still uses the Xcode 27 runner and its 27.1 SDK floor.
-    runs-on: macos-15
+    # iPhone 14 hand-test build: an x64 runner, because the arm64 macOS pool has been leaving
+    # these jobs queued until they are dropped; the Intel pool builds the same arm64 app slower.
+    runs-on: macos-15-intel
     timeout-minutes: 90
     steps:
       - uses: actions/checkout@v4
